@@ -1,6 +1,11 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'dart:io';
 import 'package:image_picker/image_picker.dart';
+import 'package:record/record.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:audioplayers/audioplayers.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import 'core.dart';
 import 'profile.dart';
 
@@ -175,12 +180,49 @@ class MsgBubble extends StatelessWidget {
       );
 }
 
-class Composer extends StatelessWidget {
+class Composer extends StatefulWidget {
   final TextEditingController ctl;
   final VoidCallback onSend;
   final void Function(String url) onImage;
   final void Function(String url, int secs) onAudio;
   const Composer({super.key, required this.ctl, required this.onSend, required this.onImage, required this.onAudio});
+  @override
+  State<Composer> createState() => _ComposerState();
+}
+
+class _ComposerState extends State<Composer> {
+  final rec = AudioRecorder();
+  bool recording = false;
+  DateTime? started;
+
+  Future<void> toggleRec() async {
+    try {
+      if (!recording) {
+        if (!await rec.hasPermission()) {
+          if (mounted) toast(context, 'اسمح للتطبيق باستخدام الميكروفون');
+          return;
+        }
+        final dir = await getTemporaryDirectory();
+        await rec.start(const RecordConfig(encoder: AudioEncoder.aacLc), path: '${dir.path}/v${DateTime.now().millisecondsSinceEpoch}.m4a');
+        started = DateTime.now();
+        setState(() => recording = true);
+      } else {
+        final path = await rec.stop();
+        setState(() => recording = false);
+        if (path == null) return;
+        final secs = DateTime.now().difference(started!).inSeconds;
+        if (secs < 1) return;
+        final bytes = await File(path).readAsBytes();
+        final up = '$me/voice/${DateTime.now().microsecondsSinceEpoch}.m4a';
+        await db.storage.from('media').uploadBinary(up, bytes, fileOptions: const FileOptions(contentType: 'audio/mp4'));
+        widget.onAudio(publicUrl(up), secs);
+      }
+    } catch (_) {
+      setState(() => recording = false);
+      if (mounted) toast(context, 'تعذر تسجيل الرسالة الصوتية');
+    }
+  }
+
   @override
   Widget build(BuildContext context) => SafeArea(
         child: Padding(
@@ -192,23 +234,57 @@ class Composer extends StatelessWidget {
                   final f = await ImagePicker().pickImage(source: ImageSource.gallery, maxWidth: 1400, imageQuality: 80);
                   if (f == null) return;
                   try {
-                    onImage(await uploadImage(f, 'chat'));
+                    widget.onImage(await uploadImage(f, 'chat'));
                   } catch (_) {
                     if (context.mounted) toast(context, 'تعذر رفع الصورة');
                   }
                 }),
-            Expanded(child: TextField(controller: ctl, decoration: const InputDecoration(hintText: 'اكتب رسالة...', isDense: true))),
-            IconButton(icon: const Icon(Icons.send, color: gold), onPressed: onSend),
+            Expanded(child: recording ? const Text('جارٍ التسجيل... اضغط الميكروفون للإرسال', style: TextStyle(color: Colors.red)) : TextField(controller: widget.ctl, decoration: const InputDecoration(hintText: 'اكتب رسالة...', isDense: true))),
+            IconButton(icon: Icon(recording ? Icons.stop_circle : Icons.mic, color: recording ? Colors.red : gold), onPressed: toggleRec),
+            IconButton(icon: const Icon(Icons.send, color: gold), onPressed: widget.onSend),
           ]),
         ),
       );
 }
 
-// Voice notes are added in a later step; placeholder player keeps old rows renderable.
-class AudioBubble extends StatelessWidget {
+class AudioBubble extends StatefulWidget {
   final String url;
   final int? secs;
   const AudioBubble({super.key, required this.url, this.secs});
   @override
-  Widget build(BuildContext context) => Row(mainAxisSize: MainAxisSize.min, children: [const Icon(Icons.mic, color: gold), Text(' رسالة صوتية ${secs ?? 0}ث')]);
+  State<AudioBubble> createState() => _AudioBubbleState();
+}
+
+class _AudioBubbleState extends State<AudioBubble> {
+  final pl = AudioPlayer();
+  bool playing = false;
+  @override
+  void initState() {
+    super.initState();
+    pl.onPlayerComplete.listen((_) {
+      if (mounted) setState(() => playing = false);
+    });
+  }
+
+  @override
+  void dispose() {
+    pl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Row(mainAxisSize: MainAxisSize.min, children: [
+        IconButton(
+            icon: Icon(playing ? Icons.pause_circle : Icons.play_circle, color: gold, size: 32),
+            onPressed: () async {
+              if (playing) {
+                await pl.pause();
+                setState(() => playing = false);
+              } else {
+                await pl.play(UrlSource(widget.url));
+                setState(() => playing = true);
+              }
+            }),
+        Text('${widget.secs ?? 0} ث'),
+      ]);
 }

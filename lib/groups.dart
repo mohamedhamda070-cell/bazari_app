@@ -99,7 +99,7 @@ class _NewGroupPageState extends State<NewGroupPage> {
     }
     try {
       final id = await db.rpc('create_group', params: {'p_name': name.text.trim(), 'p_members': sel.toList()});
-      if (pub) await db.from('groups').update({'is_public': true}).eq('id', id);
+      if (pub) await db.rpc('set_group_public', params: {'p_group': id, 'p_value': true});
       if (mounted) Navigator.pop(context);
     } catch (e) {
       if (mounted) toast(context, 'تعذر إنشاء المجموعة');
