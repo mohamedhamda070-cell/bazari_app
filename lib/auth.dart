@@ -21,10 +21,10 @@ class _AuthScreenState extends State<AuthScreen> {
   XFile? photo;
 
   Future<void> submit() async {
-    final u = email.text.trim().toLowerCase();
+    final u = email.text.trim().toLowerCase().replaceAll(RegExp(r'\s+'), '_');
     final e = '$u@users.bazari.app';
     if (!RegExp(r'^[a-z0-9_.]{3,30}$').hasMatch(u) || pass.text.length < 6) {
-      toast(context, 'اسم المستخدم بالإنجليزية (3 أحرف على الأقل) وكلمة سر 6 أحرف على الأقل');
+      toast(context, 'اسم المستخدم حروف إنجليزية وأرقام فقط (3 على الأقل). اسمك الكامل بيتكتب في خانة الاسم فوق. كلمة السر 6 أحرف على الأقل');
       return;
     }
     if (signup && name.text.trim().isEmpty) {
@@ -101,10 +101,10 @@ class _AuthScreenState extends State<AuthScreen> {
                 ),
               ),
               const SizedBox(height: 12),
-              TextField(controller: name, decoration: const InputDecoration(labelText: 'الاسم (عربي أو إنجليزي)')),
+              TextField(controller: name, textCapitalization: TextCapitalization.words, decoration: const InputDecoration(labelText: 'الاسم (عربي أو إنجليزي)')),
               const SizedBox(height: 10),
             ],
-            TextField(controller: email, textDirection: TextDirection.ltr, decoration: const InputDecoration(labelText: 'اسم المستخدم (بالإنجليزية)')),
+            TextField(controller: email, textDirection: TextDirection.ltr, decoration: const InputDecoration(labelText: 'اسم المستخدم للدخول (إنجليزي بدون مسافات)')),
             const SizedBox(height: 10),
             TextField(controller: pass, obscureText: true, textDirection: TextDirection.ltr, decoration: const InputDecoration(labelText: 'كلمة السر')),
             if (signup) ...[
