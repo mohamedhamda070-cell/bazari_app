@@ -28,12 +28,12 @@ class _PostPageState extends State<PostPage> {
 
   Future<void> load() async {
     try {
-      p = await db.from('posts').select('*, profiles(id,name,avatar_url,verified), likes(count)').eq('id', widget.postId).single();
+      p = await db.from('posts').select('*, profiles!posts_user_id_fkey(id,name,avatar_url,verified), likes(count)').eq('id', widget.postId).single();
       final l = await db.from('likes').select('post_id').eq('user_id', me).eq('post_id', widget.postId);
       liked = l.isNotEmpty;
       comments = List<Map<String, dynamic>>.from(await db
           .from('comments')
-          .select('*, profiles(id,name,avatar_url,verified), comment_likes(count)')
+          .select('*, profiles!comments_user_id_fkey(id,name,avatar_url,verified), comment_likes(count)')
           .eq('post_id', widget.postId)
           .order('created_at'));
       final ids = comments.map((c) => c['id']).toList();

@@ -33,7 +33,7 @@ class FeedPageState extends State<FeedPage> {
   Future<void> reload() async {
     setState(() => loading = true);
     try {
-      var q = db.from('posts').select('*, profiles(id,name,avatar_url,verified,public_id), pages(id,name,avatar_url,verified), likes(count), comments(count)');
+      var q = db.from('posts').select('*, profiles!posts_user_id_fkey(id,name,avatar_url,verified,public_id), pages(id,name,avatar_url,verified), likes(count), comments(count)');
       if (cat != null) q = q.eq('category', cat!);
       if (widget.userId != null) q = q.eq('user_id', widget.userId!).filter('page_id', 'is', null);
       if (widget.pageId != null) q = q.eq('page_id', widget.pageId!);

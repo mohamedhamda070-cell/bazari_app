@@ -21,7 +21,7 @@ class StoriesBarState extends State<StoriesBar> {
 
   Future<void> load() async {
     try {
-      final r = List<Map<String, dynamic>>.from(await db.from('stories').select('*, profiles(id,name,avatar_url)').gt('expires_at', DateTime.now().toUtc().toIso8601String()).order('created_at'));
+      final r = List<Map<String, dynamic>>.from(await db.from('stories').select('*, profiles!stories_user_id_fkey(id,name,avatar_url)').gt('expires_at', DateTime.now().toUtc().toIso8601String()).order('created_at'));
       final m = <String, List<Map<String, dynamic>>>{};
       final u = <String, Map<String, dynamic>>{};
       for (final s in r) {
