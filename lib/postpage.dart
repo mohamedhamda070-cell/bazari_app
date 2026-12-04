@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'core.dart';
 import 'profile.dart';
@@ -73,6 +74,7 @@ class _PostPageState extends State<PostPage> {
   }
 
   Future<void> like() async {
+    if (!liked) SystemSound.play(SystemSoundType.click);
     await db.rpc('toggle_like', params: {'p_post': widget.postId});
     load();
   }

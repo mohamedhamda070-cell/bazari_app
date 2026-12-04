@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'core.dart';
 import 'postpage.dart';
@@ -57,6 +58,7 @@ class FeedPageState extends State<FeedPage> {
   Future<void> toggleLike(Map<String, dynamic> p) async {
     final id = p['id'] as String;
     final was = liked.contains(id);
+    if (!was) SystemSound.play(SystemSoundType.click);
     setState(() {
       was ? liked.remove(id) : liked.add(id);
       final c = (p['likes'] as List).isNotEmpty ? p['likes'][0]['count'] as int : 0;
