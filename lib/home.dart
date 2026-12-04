@@ -5,6 +5,7 @@ import 'search.dart';
 import 'newpost.dart';
 import 'profile.dart';
 import 'notifs.dart';
+import 'chat.dart';
 
 class HomeShell extends StatefulWidget {
   const HomeShell({super.key});
@@ -15,6 +16,14 @@ class HomeShell extends StatefulWidget {
 class _HomeShellState extends State<HomeShell> {
   int tab = 0;
   final feedKey = GlobalKey<FeedPageState>();
+  @override
+  void initState() {
+    super.initState();
+    loadMyRole().then((_) {
+      if (mounted) setState(() {});
+    });
+    db.rpc('mark_delivered');
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -34,6 +43,7 @@ class _HomeShellState extends State<HomeShell> {
               icon: const Icon(Icons.search),
               onPressed: () => setState(() => tab = 1),
             ),
+            IconButton(icon: const Icon(Icons.chat_bubble_outline), onPressed: () => pushPage(context, const ConversationsPage())),
             const BellButton(),
           ],
         ),

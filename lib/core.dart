@@ -97,3 +97,73 @@ class VerifiedBadge extends StatelessWidget {
   Widget build(BuildContext context) =>
       on ? Icon(Icons.verified, color: const Color(0xFF1D9BF0), size: s) : const SizedBox.shrink();
 }
+
+String myRole = 'user';
+Future<void> loadMyRole() async {
+  try {
+    final r = await db.from('profiles').select('role').eq('id', me).single();
+    myRole = r['role'] ?? 'user';
+  } catch (_) {}
+}
+
+Future<void> pushPage(BuildContext c, Widget w) =>
+    Navigator.push(c, MaterialPageRoute(builder: (_) => Directionality(textDirection: TextDirection.rtl, child: w)));
+
+/// Read ticks: 0 sent (one ring), 1 delivered (two rings), 2 read (two filled glowing rings).
+class Ticks extends StatelessWidget {
+  final int state;
+  const Ticks(this.state, {super.key});
+  @override
+  Widget build(BuildContext context) => CustomPaint(size: const Size(22, 12), painter: _TickPainter(state));
+}
+
+class _TickPainter extends CustomPainter {
+  final int s;
+  _TickPainter(this.s);
+  @override
+  void paint(Canvas c, Size z) {
+    final stroke = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.6
+      ..color = s == 2 ? gold : Colors.black45;
+    final fill = Paint()..color = gold;
+    final glow = Paint()
+      ..color = goldLight.withOpacity(.8)
+      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3);
+    void ring(double x) {
+      if (s == 2) {
+        c.drawCircle(Offset(x, 6), 5, glow);
+        c.drawCircle(Offset(x, 6), 4.2, fill);
+      } else {
+        c.drawCircle(Offset(x, 6), 4.2, stroke);
+      }
+    }
+    ring(6);
+    if (s >= 1) ring(15);
+  }
+
+  @override
+  bool shouldRepaint(_TickPainter o) => o.s != s;
+}
+
+String hhmm(String? iso) {
+  final d = DateTime.tryParse(iso ?? '')?.toLocal();
+  if (d == null) return '';
+  return '${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
+}
+
+Future<bool> confirm(BuildContext c, String msg, {String ok = 'تأكيد'}) async {
+  final r = await showDialog<bool>(
+      context: c,
+      builder: (_) => Directionality(
+            textDirection: TextDirection.rtl,
+            child: AlertDialog(
+              content: Text(msg),
+              actions: [
+                TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('إلغاء')),
+                TextButton(onPressed: () => Navigator.pop(c, true), child: Text(ok, style: const TextStyle(color: Colors.red))),
+              ],
+            ),
+          ));
+  return r == true;
+}

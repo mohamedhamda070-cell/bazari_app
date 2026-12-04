@@ -21,9 +21,10 @@ class _AuthScreenState extends State<AuthScreen> {
   XFile? photo;
 
   Future<void> submit() async {
-    final e = email.text.trim();
-    if (e.isEmpty || pass.text.length < 6) {
-      toast(context, 'اكتب بريد وكلمة سر لا تقل عن 6 أحرف');
+    final u = email.text.trim().toLowerCase();
+    final e = '$u@users.bazari.app';
+    if (!RegExp(r'^[a-z0-9_.]{3,30}$').hasMatch(u) || pass.text.length < 6) {
+      toast(context, 'اسم المستخدم بالإنجليزية (3 أحرف على الأقل) وكلمة سر 6 أحرف على الأقل');
       return;
     }
     if (signup && name.text.trim().isEmpty) {
@@ -103,7 +104,7 @@ class _AuthScreenState extends State<AuthScreen> {
               TextField(controller: name, decoration: const InputDecoration(labelText: 'الاسم (عربي أو إنجليزي)')),
               const SizedBox(height: 10),
             ],
-            TextField(controller: email, keyboardType: TextInputType.emailAddress, textDirection: TextDirection.ltr, decoration: const InputDecoration(labelText: 'البريد الإلكتروني')),
+            TextField(controller: email, textDirection: TextDirection.ltr, decoration: const InputDecoration(labelText: 'اسم المستخدم (بالإنجليزية)')),
             const SizedBox(height: 10),
             TextField(controller: pass, obscureText: true, textDirection: TextDirection.ltr, decoration: const InputDecoration(labelText: 'كلمة السر')),
             if (signup) ...[

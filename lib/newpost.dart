@@ -3,7 +3,8 @@ import 'package:image_picker/image_picker.dart';
 import 'core.dart';
 
 class NewPostPage extends StatefulWidget {
-  const NewPostPage({super.key});
+  final String? pageId;
+  const NewPostPage({super.key, this.pageId});
   @override
   State<NewPostPage> createState() => _NewPostPageState();
 }
@@ -48,6 +49,7 @@ class _NewPostPageState extends State<NewPostPage> {
         'phone': phone.text.trim(),
         'address': address.text.trim(),
         'images': urls,
+        'page_id': widget.pageId,
       });
       if (mounted) Navigator.pop(context, true);
     } catch (e) {

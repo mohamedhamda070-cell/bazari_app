@@ -4,6 +4,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'core.dart';
 import 'auth.dart';
 import 'home.dart';
+import 'welcome.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -11,8 +12,14 @@ Future<void> main() async {
   runApp(const BazariApp());
 }
 
-class BazariApp extends StatelessWidget {
+class BazariApp extends StatefulWidget {
   const BazariApp({super.key});
+  @override
+  State<BazariApp> createState() => _BazariAppState();
+}
+
+class _BazariAppState extends State<BazariApp> {
+  bool welcomed = false;
   @override
   Widget build(BuildContext context) => MaterialApp(
         title: 'بازاري',
@@ -25,7 +32,7 @@ class BazariApp extends StatelessWidget {
           GlobalWidgetsLocalizations.delegate,
           GlobalCupertinoLocalizations.delegate,
         ],
-        home: StreamBuilder<AuthState>(
+        home: !welcomed ? WelcomeScreen(onDone: () => setState(() => welcomed = true)) : StreamBuilder<AuthState>(
           stream: db.auth.onAuthStateChange,
           builder: (c, s) =>
               db.auth.currentSession == null ? const AuthScreen() : const HomeShell(),

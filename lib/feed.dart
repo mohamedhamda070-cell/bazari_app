@@ -4,10 +4,14 @@ import 'package:url_launcher/url_launcher.dart';
 import 'core.dart';
 import 'postpage.dart';
 import 'profile.dart';
+import 'stories.dart';
+import 'usermenu.dart';
+import 'pages.dart';
 
 class FeedPage extends StatefulWidget {
   final String? userId;
-  const FeedPage({super.key, this.userId});
+  final String? pageId;
+  const FeedPage({super.key, this.userId, this.pageId});
   @override
   State<FeedPage> createState() => FeedPageState();
 }
@@ -29,11 +33,15 @@ class FeedPageState extends State<FeedPage> {
   Future<void> reload() async {
     setState(() => loading = true);
     try {
-      var q = db.from('posts').select('*, profiles(id,name,avatar_url,verified,public_id), likes(count), comments(count)');
+      var q = db.from('posts').select('*, profiles(id,name,avatar_url,verified,public_id), pages(id,name,avatar_url,verified), likes(count), comments(count)');
       if (cat != null) q = q.eq('category', cat!);
-      if (widget.userId != null) q = q.eq('user_id', widget.userId!);
+      if (widget.userId != null) q = q.eq('user_id', widget.userId!).filter('page_id', 'is', null);
+      if (widget.pageId != null) q = q.eq('page_id', widget.pageId!);
       final res = await q.order('created_at', ascending: false).limit(60);
       posts = List<Map<String, dynamic>>.from(res);
+      final nowT = DateTime.now().toUtc();
+      bool sp(Map<String, dynamic> x) => x['sponsored_until'] != null && (DateTime.tryParse(x['sponsored_until']) ?? nowT).isAfter(nowT);
+      if (widget.userId == null && widget.pageId == null) posts.sort((a, b) => (sp(b) ? 1 : 0) - (sp(a) ? 1 : 0));
       if (widget.userId == null) {
         banners = List<Map<String, dynamic>>.from(
             await db.from('banners').select().eq('active', true).order('sort').limit(10));
@@ -120,6 +128,7 @@ class FeedPageState extends State<FeedPage> {
                   ),
               ]),
             ),
+          const StoriesBar(),
           SizedBox(
             height: 56,
             child: ListView(scrollDirection: Axis.horizontal, padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8), children: [
@@ -156,7 +165,9 @@ class PostCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final u = p['profiles'] ?? {};
+    final u = (p['pages'] ?? p['profiles'] ?? {}) as Map;
+    final ownerP = p['profiles'] ?? {};
+    final isAd = p['sponsored_until'] != null && (DateTime.tryParse(p['sponsored_until']) ?? DateTime(2000)).isAfter(DateTime.now().toUtc());
     final imgs = List<String>.from(p['images'] ?? []);
     final lc = (p['likes'] as List?)?.isNotEmpty == true ? p['likes'][0]['count'] : 0;
     final cc = (p['comments'] as List?)?.isNotEmpty == true ? p['comments'][0]['count'] : 0;
@@ -166,10 +177,11 @@ class PostCard extends StatelessWidget {
       decoration: card3d(),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         ListTile(
-          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => ProfilePage(userId: p['user_id'], standalone: true))),
+          onTap: () => p['pages'] != null ? pushPage(context, PageView2(pageId: p['page_id'])) : Navigator.push(context, MaterialPageRoute(builder: (_) => ProfilePage(userId: p['user_id'], standalone: true))),
+          trailing: UserMenu(userId: p['user_id'], publicId: ownerP['public_id'], postId: p['id']),
           leading: Avatar(u['avatar_url']),
           title: Row(children: [Flexible(child: Text(u['name'] ?? '', overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.bold))), const SizedBox(width: 4), VerifiedBadge(u['verified'] == true)]),
-          subtitle: Text(cats[p['category']] ?? ''),
+          subtitle: Row(children: [Text(cats[p['category']] ?? ''), if (p['repost_of'] != null) const Text('  ·  إعادة نشر', style: TextStyle(color: Colors.black54)), if (isAd) Container(margin: const EdgeInsets.only(right: 8), padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1), decoration: BoxDecoration(color: goldLight, borderRadius: BorderRadius.circular(8)), child: const Text('إعلان ممول', style: TextStyle(fontSize: 10, color: ink)))]),
         ),
         if (imgs.isNotEmpty)
           GestureDetector(

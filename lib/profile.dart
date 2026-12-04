@@ -2,6 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'core.dart';
 import 'feed.dart';
+import 'usermenu.dart';
+import 'chat.dart';
+import 'groups.dart';
+import 'pages.dart';
+import 'support.dart';
+import 'ads.dart';
+import 'dashboard.dart';
 
 class ProfilePage extends StatefulWidget {
   final String userId;
@@ -65,16 +72,28 @@ class _ProfilePageState extends State<ProfilePage> {
             Padding(
               padding: const EdgeInsets.all(16),
               child: mine
-                  ? OutlinedButton(onPressed: () => db.auth.signOut(), child: const Text('تسجيل الخروج'))
+                  ? Column(children: [
+                      ListTile(leading: const Icon(Icons.chat, color: gold), title: const Text('الرسائل'), onTap: () => pushPage(context, const ConversationsPage())),
+                      ListTile(leading: const Icon(Icons.groups, color: gold), title: const Text('المجموعات'), onTap: () => pushPage(context, const GroupsPage())),
+                      ListTile(leading: const Icon(Icons.flag_circle, color: gold), title: const Text('الصفحات'), onTap: () => pushPage(context, const PagesPage())),
+                      ListTile(leading: const Icon(Icons.campaign, color: gold), title: const Text('إعلان ممول'), onTap: () => pushPage(context, const AdRequestPage())),
+                      ListTile(leading: const Icon(Icons.support_agent, color: gold), title: const Text('خدمة العملاء وطلب التوثيق'), onTap: () => pushPage(context, const SupportPage())),
+                      if (myRole == 'owner' || myRole == 'admin') ListTile(leading: const Icon(Icons.dashboard, color: gold), title: const Text('لوحة التحكم'), onTap: () => pushPage(context, const DashboardPage())),
+                      OutlinedButton(onPressed: () => db.auth.signOut(), child: const Text('تسجيل الخروج')),
+                    ])
                   : isFollowing
                       ? OutlinedButton(onPressed: follow, child: const Text('إلغاء المتابعة'))
                       : FilledButton(onPressed: follow, child: const Text('متابعة')),
             ),
+            if (!mine) Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: OutlinedButton.icon(onPressed: () => pushPage(context, ChatPage(otherId: widget.userId)), icon: const Icon(Icons.chat_bubble_outline, color: gold), label: const Text('مراسلة')),
+            ),
             const Divider(),
-            SizedBox(height: 600, child: FeedPage(userId: widget.userId)),
+            SizedBox(height: 700, child: FeedPage(userId: widget.userId)),
           ]);
     if (widget.standalone) {
-      return Directionality(textDirection: TextDirection.rtl, child: Scaffold(appBar: AppBar(title: const Text('الحساب')), body: body));
+      return Directionality(textDirection: TextDirection.rtl, child: Scaffold(appBar: AppBar(title: const Text('الحساب'), actions: [UserMenu(userId: widget.userId, publicId: x?['public_id'] as int?, onChanged: load)]), body: body));
     }
     return body;
   }
