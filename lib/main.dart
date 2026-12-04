@@ -5,10 +5,12 @@ import 'core.dart';
 import 'auth.dart';
 import 'home.dart';
 import 'welcome.dart';
+import 'push.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await Supabase.initialize(url: kUrl, anonKey: kKey);
+  initPush();
   runApp(const BazariApp());
 }
 

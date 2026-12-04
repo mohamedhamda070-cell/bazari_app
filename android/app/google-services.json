@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "133768482675",
+    "project_id": "bazari-app-651c6",
+    "storage_bucket": "bazari-app-651c6.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:133768482675:android:5b10e1a2c6c2f2620fff06",
+        "android_client_info": {
+          "package_name": "com.bazari.bazari_app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBO77rgBEzsjlgZrx0XG3f1I5UjSQPxGe0"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
