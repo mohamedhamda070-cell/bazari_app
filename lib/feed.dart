@@ -1,0 +1,203 @@
+import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
+import 'core.dart';
+import 'postpage.dart';
+import 'profile.dart';
+
+class FeedPage extends StatefulWidget {
+  final String? userId;
+  const FeedPage({super.key, this.userId});
+  @override
+  State<FeedPage> createState() => FeedPageState();
+}
+
+class FeedPageState extends State<FeedPage> {
+  String? cat;
+  List<Map<String, dynamic>> posts = [];
+  List<Map<String, dynamic>> banners = [];
+  List<Map<String, dynamic>> newUsers = [];
+  Set<String> liked = {};
+  bool loading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    reload();
+  }
+
+  Future<void> reload() async {
+    setState(() => loading = true);
+    try {
+      var q = db.from('posts').select('*, profiles(id,name,avatar_url,verified,public_id), likes(count), comments(count)');
+      if (cat != null) q = q.eq('category', cat!);
+      if (widget.userId != null) q = q.eq('user_id', widget.userId!);
+      final res = await q.order('created_at', ascending: false).limit(60);
+      posts = List<Map<String, dynamic>>.from(res);
+      if (widget.userId == null) {
+        banners = List<Map<String, dynamic>>.from(
+            await db.from('banners').select().eq('active', true).order('sort').limit(10));
+        newUsers = List<Map<String, dynamic>>.from(await db
+            .from('profiles')
+            .select('id,name,avatar_url,verified')
+            .eq('banned', false)
+            .order('created_at', ascending: false)
+            .limit(12));
+      }
+      final ids = posts.map((p) => p['id']).toList();
+      if (ids.isNotEmpty) {
+        final l = await db.from('likes').select('post_id').eq('user_id', me).inFilter('post_id', ids);
+        liked = {for (final r in l) r['post_id'] as String};
+      }
+    } catch (e) {
+      if (mounted) toast(context, 'تعذر التحميل: $e');
+    }
+    if (mounted) setState(() => loading = false);
+  }
+
+  Future<void> toggleLike(Map<String, dynamic> p) async {
+    final id = p['id'] as String;
+    final was = liked.contains(id);
+    setState(() {
+      was ? liked.remove(id) : liked.add(id);
+      final c = (p['likes'] as List).isNotEmpty ? p['likes'][0]['count'] as int : 0;
+      p['likes'] = [
+        {'count': was ? c - 1 : c + 1}
+      ];
+    });
+    try {
+      await db.rpc('toggle_like', params: {'p_post': id});
+    } catch (e) {
+      if (mounted) {
+        toast(context, 'تعذر الإعجاب');
+        reload();
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return RefreshIndicator(
+      color: gold,
+      onRefresh: reload,
+      child: ListView(padding: const EdgeInsets.only(bottom: 16), children: [
+        if (widget.userId == null) ...[
+          SizedBox(
+            height: 78,
+            child: ListView(scrollDirection: Axis.horizontal, padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8), children: [
+              for (final u in newUsers)
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  child: GestureDetector(
+                    onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => ProfilePage(userId: u['id'], standalone: true))),
+                    child: Column(children: [
+                      Container(
+                          padding: const EdgeInsets.all(2),
+                          decoration: const BoxDecoration(shape: BoxShape.circle, gradient: LinearGradient(colors: [goldLight, gold])),
+                          child: Avatar(u['avatar_url'], r: 20)),
+                      SizedBox(width: 54, child: Text(u['name'] ?? '', overflow: TextOverflow.ellipsis, textAlign: TextAlign.center, style: const TextStyle(fontSize: 10))),
+                    ]),
+                  ),
+                ),
+            ]),
+          ),
+          if (banners.isNotEmpty)
+            SizedBox(
+              height: 150,
+              child: PageView(children: [
+                for (final b in banners)
+                  GestureDetector(
+                    onTap: () {
+                      if (b['post_id'] != null) {
+                        Navigator.push(context, MaterialPageRoute(builder: (_) => PostPage(postId: b['post_id'])));
+                      }
+                    },
+                    child: Container(
+                      margin: const EdgeInsets.symmetric(horizontal: 12),
+                      decoration: card3d().copyWith(image: DecorationImage(image: NetworkImage(b['image_url']), fit: BoxFit.cover)),
+                    ),
+                  ),
+              ]),
+            ),
+          SizedBox(
+            height: 56,
+            child: ListView(scrollDirection: Axis.horizontal, padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8), children: [
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 4),
+                child: ChoiceChip(label: const Text('الكل'), selected: cat == null, selectedColor: goldLight, onSelected: (_) { cat = null; reload(); }),
+              ),
+              for (final e in cats.entries)
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  child: ChoiceChip(
+                      avatar: Icon(catIcons[e.key], size: 16, color: gold),
+                      label: Text(e.value),
+                      selected: cat == e.key,
+                      selectedColor: goldLight,
+                      onSelected: (_) { cat = e.key; reload(); }),
+                ),
+            ]),
+          ),
+        ],
+        if (loading && posts.isEmpty) const Padding(padding: EdgeInsets.all(40), child: Center(child: CircularProgressIndicator(color: gold))),
+        if (!loading && posts.isEmpty) const Padding(padding: EdgeInsets.all(40), child: Center(child: Text('لا توجد منشورات بعد'))),
+        for (final p in posts) PostCard(p: p, liked: liked.contains(p['id']), onLike: () => toggleLike(p)),
+      ]),
+    );
+  }
+}
+
+class PostCard extends StatelessWidget {
+  final Map<String, dynamic> p;
+  final bool liked;
+  final VoidCallback onLike;
+  const PostCard({super.key, required this.p, required this.liked, required this.onLike});
+
+  @override
+  Widget build(BuildContext context) {
+    final u = p['profiles'] ?? {};
+    final imgs = List<String>.from(p['images'] ?? []);
+    final lc = (p['likes'] as List?)?.isNotEmpty == true ? p['likes'][0]['count'] : 0;
+    final cc = (p['comments'] as List?)?.isNotEmpty == true ? p['comments'][0]['count'] : 0;
+    void open() => Navigator.push(context, MaterialPageRoute(builder: (_) => PostPage(postId: p['id'])));
+    return Container(
+      margin: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+      decoration: card3d(),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        ListTile(
+          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => ProfilePage(userId: p['user_id'], standalone: true))),
+          leading: Avatar(u['avatar_url']),
+          title: Row(children: [Flexible(child: Text(u['name'] ?? '', overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.bold))), const SizedBox(width: 4), VerifiedBadge(u['verified'] == true)]),
+          subtitle: Text(cats[p['category']] ?? ''),
+        ),
+        if (imgs.isNotEmpty)
+          GestureDetector(
+            onTap: open,
+            child: SizedBox(
+              height: 220,
+              child: PageView(children: [for (final i in imgs) Image.network(i, fit: BoxFit.cover, width: double.infinity)]),
+            ),
+          ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(14, 10, 14, 0),
+          child: GestureDetector(
+            onTap: open,
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(p['title'] ?? '', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+              if ((p['details'] ?? '').toString().isNotEmpty) Padding(padding: const EdgeInsets.only(top: 4), child: Text(p['details'], maxLines: 3, overflow: TextOverflow.ellipsis)),
+              if (p['price'] != null) Padding(padding: const EdgeInsets.only(top: 6), child: Text('${p['price']} ج.م', style: const TextStyle(color: gold, fontWeight: FontWeight.bold, fontSize: 16))),
+            ]),
+          ),
+        ),
+        Row(children: [
+          IconButton(onPressed: onLike, icon: Icon(liked ? Icons.favorite : Icons.favorite_border, color: liked ? Colors.red : ink)),
+          Text('$lc'),
+          IconButton(onPressed: open, icon: const Icon(Icons.mode_comment_outlined)),
+          Text('$cc'),
+          const Spacer(),
+          if ((p['phone'] ?? '').toString().isNotEmpty)
+            TextButton.icon(onPressed: () => launchUrl(Uri.parse('tel:${p['phone']}')), icon: const Icon(Icons.call, color: gold, size: 18), label: const Text('اتصل', style: TextStyle(color: gold))),
+        ]),
+      ]),
+    );
+  }
+}
