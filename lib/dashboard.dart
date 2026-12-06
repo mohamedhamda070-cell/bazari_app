@@ -1,5 +1,7 @@
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import 'core.dart';
 import 'chat.dart';
 
@@ -192,55 +194,219 @@ class BannersTab extends StatefulWidget {
 class _BannersTabState extends State<BannersTab> {
   List<Map<String, dynamic>> rows = [];
   List<Map<String, dynamic>> posts = [];
+  bool busy = false;
+
   @override
   void initState() {
     super.initState();
     load();
   }
 
+  void say(String m) {
+    if (mounted) toast(context, m);
+  }
+
   Future<void> load() async {
     try {
-      rows = List<Map<String, dynamic>>.from(await db.from('banners').select().order('sort'));
-    } catch (_) {}
+      final r = List<Map<String, dynamic>>.from(await db.from('banners').select().order('sort'));
+      rows = r;
+    } catch (e) {
+      say('تعذر تحميل البانرات: $e');
+    }
     if (mounted) setState(() {});
   }
 
-  Future<void> add() async {
-    final f = await ImagePicker().pickImage(source: ImageSource.gallery, maxWidth: 1600, imageQuality: 85);
-    if (f == null) return;
+  Future<XFile?> pickPhoto({bool quality = true}) async {
     try {
-      posts = List<Map<String, dynamic>>.from(await db.from('posts').select('id,title').order('created_at', ascending: false).limit(40));
-      if (!mounted) return;
-      final pick = await showModalBottomSheet<String>(
-          context: context,
-          builder: (_) => Directionality(
-              textDirection: TextDirection.rtl,
-              child: ListView(children: [
-                ListTile(title: const Text('بدون منشور (صورة فقط)'), onTap: () => Navigator.pop(context, '')),
-                for (final p in posts) ListTile(title: Text(p['title'] ?? ''), subtitle: const Text('عند الضغط يفتح هذا المنشور'), onTap: () => Navigator.pop(context, p['id'])),
-              ])));
-      if (pick == null) return;
-      final u = await uploadImage(f, 'banners');
-      await db.from('banners').insert({'image_url': u, 'post_id': pick.isEmpty ? null : pick, 'sort': rows.length});
-      load();
+      return quality
+          ? await ImagePicker().pickImage(source: ImageSource.gallery, maxWidth: 1600, imageQuality: 85)
+          : await ImagePicker().pickImage(source: ImageSource.gallery);
     } catch (_) {
-      if (mounted) toast(context, 'تعذر إضافة البانر');
+      if (!quality) return null;
+      try {
+        return await ImagePicker().pickImage(source: ImageSource.gallery);
+      } catch (e) {
+        say('تعذر فتح صور الموبايل: $e');
+        return null;
+      }
     }
+  }
+
+  Future<void> add() async {
+    XFile? picked = await pickPhoto();
+    if (picked == null) return;
+    Uint8List? bytes = await tryBytes(picked);
+    if (bytes == null) {
+      // second chance: pick again without the re-encode step
+      final f2 = await pickPhoto(quality: false);
+      if (f2 != null) {
+        picked = f2;
+        bytes = await tryBytes(f2);
+      }
+    }
+    final XFile file = picked!;
+    if (bytes == null || bytes.isEmpty) {
+      say('مش عارف أقرأ الصورة من الموبايل. جرب تختار صورة تانية، أو اعملها screenshot وارفعها.');
+      return;
+    }
+    final Uint8List data = bytes;
+    if (data.length > 10 * 1024 * 1024) {
+      say('الصورة أكبر من 10 ميجا، جرب صورة أصغر');
+      return;
+    }
+    try {
+      posts = List<Map<String, dynamic>>.from(
+          await db.from('posts').select('id,title').order('created_at', ascending: false).limit(40));
+    } catch (e) {
+      posts = [];
+      say('تعذر تحميل المنشورات: $e');
+    }
+    if (!mounted) return;
+    final pick = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: ivory,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      builder: (_) => BannerPickSheet(posts: posts),
+    );
+    if (pick == null) return;
+    if (mounted) setState(() => busy = true);
+    try {
+      final u = await uploadBytes(data, file.name, 'banners');
+      await db.from('banners').insert({'image_url': u, 'post_id': pick.isEmpty ? null : pick, 'sort': rows.length});
+    } on StorageException catch (e) {
+      say('فشل رفع الصورة: ${e.message}');
+      if (mounted) setState(() => busy = false);
+      return;
+    } on PostgrestException catch (e) {
+      say('فشل حفظ البانر: ${e.message}');
+      if (mounted) setState(() => busy = false);
+      return;
+    } catch (e) {
+      say(e is String ? e : 'فشل إضافة البانر: $e');
+      if (mounted) setState(() => busy = false);
+      return;
+    }
+    if (mounted) setState(() => busy = false);
+    say('تم إضافة البانر ✓');
+    load();
   }
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        floatingActionButton: FloatingActionButton(backgroundColor: gold, onPressed: add, child: const Icon(Icons.add_photo_alternate, color: Colors.white)),
-        body: ListView(children: [
-          for (final b in rows)
-            Card(margin: const EdgeInsets.all(10), child: Column(children: [
-              Image.network(b['image_url'], height: 120, width: double.infinity, fit: BoxFit.cover),
-              Row(children: [
-                Expanded(child: SwitchListTile(title: const Text('ظاهر'), value: b['active'] == true, activeColor: gold, onChanged: (v) async { await db.from('banners').update({'active': v}).eq('id', b['id']); load(); })),
-                IconButton(icon: const Icon(Icons.delete, color: Colors.red), onPressed: () async { await db.from('banners').delete().eq('id', b['id']); load(); }),
+        floatingActionButton: FloatingActionButton(
+          backgroundColor: gold,
+          onPressed: busy ? null : add,
+          child: busy
+              ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
+              : const Icon(Icons.add_photo_alternate, color: Colors.white),
+        ),
+        body: rows.isEmpty
+            ? const Center(
+                child: Padding(
+                  padding: EdgeInsets.all(32),
+                  child: Column(mainAxisSize: MainAxisSize.min, children: [
+                    Icon(Icons.photo_size_select_actual_outlined, size: 64, color: goldLight),
+                    SizedBox(height: 12),
+                    Text('مفيش بانرات لسه', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: ink)),
+                    SizedBox(height: 8),
+                    Text('اضغط الزر اللي تحت على اليمين (الصورة +) واختار صورة من موبايلك، وهتظهر هنا وفي الصفحة الرئيسية.',
+                        textAlign: TextAlign.center, style: TextStyle(color: Colors.black54, height: 1.6)),
+                  ]),
+                ),
+              )
+            : ListView(children: [
+                for (final b in rows)
+                  Card(margin: const EdgeInsets.all(10), child: Column(children: [
+                    Image.network(b['image_url'], height: 120, width: double.infinity, fit: BoxFit.cover,
+                        errorBuilder: (_, __, ___) => Container(
+                            height: 120,
+                            alignment: Alignment.center,
+                            color: ivory2,
+                            child: const Text('الصورة مش ظاهرة', style: TextStyle(color: Colors.black54)))),
+                    Row(children: [
+                      Expanded(
+                          child: SwitchListTile(
+                              title: const Text('ظاهر'),
+                              value: b['active'] == true,
+                              activeColor: gold,
+                              onChanged: (v) async {
+                                try {
+                                  await db.from('banners').update({'active': v}).eq('id', b['id']);
+                                } catch (e) {
+                                  say('تعذر تغيير حالة البانر: $e');
+                                }
+                                load();
+                              })),
+                      IconButton(
+                          icon: const Icon(Icons.delete, color: Colors.red),
+                          onPressed: () async {
+                            try {
+                              await db.from('banners').delete().eq('id', b['id']);
+                            } catch (e) {
+                              say('تعذر حذف البانر: $e');
+                            }
+                            load();
+                          }),
+                    ]),
+                  ])),
               ]),
-            ])),
-        ]),
+      );
+}
+
+/// Bottom sheet that asks what the banner should open.
+class BannerPickSheet extends StatelessWidget {
+  final List<Map<String, dynamic>> posts;
+  const BannerPickSheet({super.key, required this.posts});
+
+  @override
+  Widget build(BuildContext context) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: SafeArea(
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Container(
+                width: 40,
+                height: 4,
+                margin: const EdgeInsets.only(top: 10, bottom: 8),
+                decoration: BoxDecoration(color: Colors.black26, borderRadius: BorderRadius.circular(2))),
+            const Padding(
+                padding: EdgeInsets.fromLTRB(18, 2, 18, 6),
+                child: Align(
+                    alignment: Alignment.centerRight,
+                    child: Text('البانر يفتح على إيه؟',
+                        style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold, color: ink)))),
+            ListTile(
+                leading: const Icon(Icons.image, color: gold),
+                title: const Text('بدون منشور (صورة فقط)'),
+                subtitle: const Text('يظهر في الرئيسية، ومش بيفتح حاجة'),
+                onTap: () => Navigator.pop(context, '')),
+            const Divider(height: 1),
+            if (posts.isEmpty)
+              const Padding(
+                  padding: EdgeInsets.fromLTRB(18, 18, 18, 28),
+                  child: Text(
+                      'مفيش منشورات عندك لسه، فمفيش منشور تختاره. اضغط "بدون منشور (صورة فقط)" فوق، أو انشر منشور الأول وبعدين اعمل بانر يفتح عليه.',
+                      style: TextStyle(color: Colors.black54, height: 1.6)))
+            else ...[
+              const Padding(
+                  padding: EdgeInsets.fromLTRB(18, 12, 18, 2),
+                  child: Align(
+                      alignment: Alignment.centerRight,
+                      child: Text('أو اختار منشور يفتح لما حد يضغط على البانر',
+                          style: TextStyle(color: Colors.black54, fontSize: 13)))),
+              ConstrainedBox(
+                constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.45),
+                child: ListView(shrinkWrap: true, children: [
+                  for (final p in posts)
+                    ListTile(
+                        title: Text(p['title'] ?? ''),
+                        subtitle: const Text('يفتح هذا المنشور'),
+                        onTap: () => Navigator.pop(context, p['id'])),
+                ]),
+              ),
+            ],
+          ]),
+        ),
       );
 }
 

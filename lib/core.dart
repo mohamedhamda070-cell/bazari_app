@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -67,13 +68,41 @@ void toast(BuildContext c, String m) =>
 
 String publicUrl(String path) => db.storage.from('media').getPublicUrl(path);
 
-Future<String> uploadImage(XFile f, String folder) async {
-  final Uint8List bytes = await f.readAsBytes();
-  final ext = f.name.toLowerCase().endsWith('.png') ? 'png' : 'jpg';
+// Read the picked image bytes with fallbacks: some phones hand back a path whose
+// direct read fails, so try the file handle and a temp copy before giving up.
+Future<Uint8List?> tryBytes(XFile f) async {
+  try {
+    final b = await f.readAsBytes();
+    if (b.isNotEmpty) return b;
+  } catch (_) {}
+  try {
+    final b = await File(f.path).readAsBytes();
+    if (b.isNotEmpty) return b;
+  } catch (_) {}
+  try {
+    final tmp = '${Directory.systemTemp.path}/bz_${DateTime.now().microsecondsSinceEpoch}';
+    await f.saveTo(tmp);
+    final b = await File(tmp).readAsBytes();
+    try {
+      await File(tmp).delete();
+    } catch (_) {}
+    if (b.isNotEmpty) return b;
+  } catch (_) {}
+  return null;
+}
+
+Future<String> uploadBytes(Uint8List bytes, String name, String folder) async {
+  final ext = name.toLowerCase().endsWith('.png') ? 'png' : 'jpg';
   final path = '${me}/$folder/${DateTime.now().microsecondsSinceEpoch}.$ext';
   await db.storage.from('media').uploadBinary(path, bytes,
       fileOptions: FileOptions(contentType: ext == 'png' ? 'image/png' : 'image/jpeg'));
   return publicUrl(path);
+}
+
+Future<String> uploadImage(XFile f, String folder) async {
+  final b = await tryBytes(f);
+  if (b == null) throw 'مش عارف أقرأ الصورة من الموبايل';
+  return uploadBytes(b, f.name, folder);
 }
 
 class Avatar extends StatelessWidget {
