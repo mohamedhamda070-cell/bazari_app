@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'core.dart';
+import 'posttools.dart';
 import 'postpage.dart';
 import 'profile.dart';
 import 'stories.dart';
@@ -151,7 +152,7 @@ class FeedPageState extends State<FeedPage> {
         ],
         if (loading && posts.isEmpty) const Padding(padding: EdgeInsets.all(40), child: Center(child: CircularProgressIndicator(color: gold))),
         if (!loading && posts.isEmpty) const Padding(padding: EdgeInsets.all(40), child: Center(child: Text('لا توجد منشورات بعد'))),
-        for (final p in posts) PostCard(p: p, liked: liked.contains(p['id']), onLike: () => toggleLike(p)),
+        for (final p in posts) PostCard(p: p, liked: liked.contains(p['id']), onLike: () => toggleLike(p), onChanged: reload),
       ]),
     );
   }
@@ -161,7 +162,8 @@ class PostCard extends StatelessWidget {
   final Map<String, dynamic> p;
   final bool liked;
   final VoidCallback onLike;
-  const PostCard({super.key, required this.p, required this.liked, required this.onLike});
+  final VoidCallback? onChanged;
+  const PostCard({super.key, required this.p, required this.liked, required this.onLike, this.onChanged});
 
   @override
   Widget build(BuildContext context) {
@@ -171,14 +173,16 @@ class PostCard extends StatelessWidget {
     final imgs = List<String>.from(p['images'] ?? []);
     final lc = (p['likes'] as List?)?.isNotEmpty == true ? p['likes'][0]['count'] : 0;
     final cc = (p['comments'] as List?)?.isNotEmpty == true ? p['comments'][0]['count'] : 0;
-    void open() => Navigator.push(context, MaterialPageRoute(builder: (_) => PostPage(postId: p['id'])));
+    void open() => Navigator.push(context, MaterialPageRoute(builder: (_) => PostPage(postId: p['id']))).then((_) => onChanged?.call());
     return Container(
       margin: const EdgeInsets.fromLTRB(12, 8, 12, 4),
       decoration: card3d(),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         ListTile(
           onTap: () => p['pages'] != null ? pushPage(context, PageView2(pageId: p['page_id'])) : Navigator.push(context, MaterialPageRoute(builder: (_) => ProfilePage(userId: p['user_id'], standalone: true))),
-          trailing: UserMenu(userId: p['user_id'], publicId: ownerP['public_id'], postId: p['id']),
+          trailing: p['user_id'] == me
+              ? PostOwnerMenu(post: p, onChanged: onChanged)
+              : UserMenu(userId: p['user_id'], publicId: ownerP['public_id'], postId: p['id']),
           leading: Avatar(u['avatar_url']),
           title: Row(children: [Flexible(child: Text(u['name'] ?? '', overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.bold))), const SizedBox(width: 4), VerifiedBadge(u['verified'] == true)]),
           subtitle: Row(children: [Text(cats[p['category']] ?? ''), if (p['repost_of'] != null) const Text('  ·  إعادة نشر', style: TextStyle(color: Colors.black54)), if (isAd) Container(margin: const EdgeInsets.only(right: 8), padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1), decoration: BoxDecoration(color: goldLight, borderRadius: BorderRadius.circular(8)), child: const Text('إعلان ممول', style: TextStyle(fontSize: 10, color: ink)))]),
@@ -207,6 +211,7 @@ class PostCard extends StatelessWidget {
           Text('$lc'),
           IconButton(onPressed: open, icon: const Icon(Icons.mode_comment_outlined)),
           Text('$cc'),
+          IconButton(onPressed: () => showShareSheet(context, p), icon: const Icon(Icons.share_outlined)),
           const Spacer(),
           if ((p['phone'] ?? '').toString().isNotEmpty)
             TextButton.icon(onPressed: () => launchUrl(Uri.parse('tel:${p['phone']}')), icon: const Icon(Icons.call, color: gold, size: 18), label: const Text('اتصل', style: TextStyle(color: gold))),

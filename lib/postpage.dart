@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'core.dart';
+import 'posttools.dart';
 import 'profile.dart';
 
 class PostPage extends StatefulWidget {
@@ -113,7 +114,17 @@ class _PostPageState extends State<PostPage> {
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Scaffold(
-        appBar: AppBar(title: const Text('المنشور')),
+        appBar: AppBar(
+          title: const Text('المنشور'),
+          actions: [
+            if (post != null && post['user_id'] == me)
+              PostOwnerMenu(
+                post: post,
+                onChanged: load,
+                onDeleted: () => Navigator.pop(context),
+              ),
+          ],
+        ),
         body: post == null
             ? const Center(child: CircularProgressIndicator(color: gold))
             : Column(children: [
