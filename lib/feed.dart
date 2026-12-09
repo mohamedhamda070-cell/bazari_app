@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -111,24 +112,7 @@ class FeedPageState extends State<FeedPage> {
                 ),
             ]),
           ),
-          if (banners.isNotEmpty)
-            SizedBox(
-              height: 150,
-              child: PageView(children: [
-                for (final b in banners)
-                  GestureDetector(
-                    onTap: () {
-                      if (b['post_id'] != null) {
-                        Navigator.push(context, MaterialPageRoute(builder: (_) => PostPage(postId: b['post_id'])));
-                      }
-                    },
-                    child: Container(
-                      margin: const EdgeInsets.symmetric(horizontal: 12),
-                      decoration: card3d().copyWith(image: DecorationImage(image: NetworkImage(b['image_url']), fit: BoxFit.cover)),
-                    ),
-                  ),
-              ]),
-            ),
+          if (banners.isNotEmpty) BannerCarousel(banners: banners),
           const StoriesBar(),
           SizedBox(
             height: 56,
@@ -216,6 +200,111 @@ class PostCard extends StatelessWidget {
           if ((p['phone'] ?? '').toString().isNotEmpty)
             TextButton.icon(onPressed: () => launchUrl(Uri.parse('tel:${p['phone']}')), icon: const Icon(Icons.call, color: gold, size: 18), label: const Text('اتصل', style: TextStyle(color: gold))),
         ]),
+      ]),
+    );
+  }
+}
+
+
+/// Banners strip that advances on its own, pauses when the user drags it,
+/// and resumes a few seconds later. One banner simply sits still.
+class BannerCarousel extends StatefulWidget {
+  final List<Map<String, dynamic>> banners;
+  const BannerCarousel({super.key, required this.banners});
+  @override
+  State<BannerCarousel> createState() => _BannerCarouselState();
+}
+
+class _BannerCarouselState extends State<BannerCarousel> {
+  final PageController _pc = PageController();
+  Timer? _auto;
+  Timer? _resume;
+  int _i = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _startAuto();
+  }
+
+  @override
+  void didUpdateWidget(covariant BannerCarousel old) {
+    super.didUpdateWidget(old);
+    if (old.banners.length != widget.banners.length) {
+      _i = 0;
+      _startAuto();
+    }
+  }
+
+  void _startAuto() {
+    _auto?.cancel();
+    if (widget.banners.length < 2) return;
+    _auto = Timer.periodic(const Duration(seconds: 4), (_) {
+      if (!mounted || !_pc.hasClients) return;
+      _i = (_i + 1) % widget.banners.length;
+      _pc.animateToPage(_i, duration: const Duration(milliseconds: 500), curve: Curves.easeOutCubic);
+    });
+  }
+
+  void _pauseForUser() {
+    _auto?.cancel();
+    _resume?.cancel();
+    _resume = Timer(const Duration(seconds: 8), () {
+      if (mounted) _startAuto();
+    });
+  }
+
+  @override
+  void dispose() {
+    _auto?.cancel();
+    _resume?.cancel();
+    _pc.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final list = widget.banners;
+    return SizedBox(
+      height: 164,
+      child: Column(children: [
+        Expanded(
+          child: NotificationListener<ScrollNotification>(
+            onNotification: (n) {
+              if (n is ScrollStartNotification && n.dragDetails != null) _pauseForUser();
+              return false;
+            },
+            child: PageView(
+              controller: _pc,
+              onPageChanged: (i) => setState(() => _i = i),
+              children: [
+                for (final b in list)
+                  GestureDetector(
+                    onTap: () {
+                      if (b['post_id'] != null) {
+                        Navigator.push(context, MaterialPageRoute(builder: (_) => PostPage(postId: b['post_id'])));
+                      }
+                    },
+                    child: Container(
+                      margin: const EdgeInsets.symmetric(horizontal: 12),
+                      decoration: card3d().copyWith(image: DecorationImage(image: NetworkImage(b['image_url']), fit: BoxFit.cover)),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 6),
+        Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+          for (var i = 0; i < list.length; i++)
+            Container(
+              width: i == _i ? 16 : 6,
+              height: 6,
+              margin: const EdgeInsets.symmetric(horizontal: 2),
+              decoration: BoxDecoration(color: i == _i ? gold : goldLight, borderRadius: BorderRadius.circular(3)),
+            ),
+        ]),
+        const SizedBox(height: 4),
       ]),
     );
   }
