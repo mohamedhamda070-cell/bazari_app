@@ -234,7 +234,7 @@ class _BannersTabState extends State<BannersTab> {
   Future<void> addMany() async {
     List<XFile> files = [];
     try {
-      files = await ImagePicker().pickMultiImage(maxWidth: 1600, imageQuality: 85);
+      files = await ImagePicker().pickMultiImage(maxWidth: 1280, imageQuality: 80);
     } catch (_) {
       try {
         files = await ImagePicker().pickMultiImage();
@@ -273,42 +273,6 @@ class _BannersTabState extends State<BannersTab> {
     }
     if (mounted) setState(() => busy = false);
     say(ok == 0 ? 'مفيش صورة اترفعت' : 'تم رفع $ok من ${files.length} صورة ✓');
-    load();
-  }
-
-  Future<void> addOne() async {
-    XFile? f;
-    try {
-      f = await ImagePicker().pickImage(source: ImageSource.gallery, maxWidth: 1600, imageQuality: 85);
-    } catch (_) {
-      try {
-        f = await ImagePicker().pickImage(source: ImageSource.gallery);
-      } catch (e) {
-        say('تعذر فتح صور الموبايل: $e');
-        return;
-      }
-    }
-    if (f == null) return;
-    if (mounted) {
-      setState(() {
-        busy = true;
-        total = 1;
-        done = 0;
-      });
-    }
-    try {
-      final bytes = await tryBytes(f);
-      if (bytes == null || bytes.isEmpty) {
-        say('مش عارف أقرأ الصورة، جرب صورة تانية');
-      } else {
-        final u = await uploadBytes(bytes, f.name, 'banners');
-        await db.from('banners').insert({'image_url': u, 'post_id': null, 'sort': rows.length, 'active': true});
-        say('تم إضافة البانر ✓');
-      }
-    } catch (e) {
-      say('فشل إضافة البانر: $e');
-    }
-    if (mounted) setState(() => busy = false);
     load();
   }
 
@@ -356,6 +320,25 @@ class _BannersTabState extends State<BannersTab> {
     load();
   }
 
+  /// Title, subtitle and visibility, the way the altloo dashboard does it.
+  Future<void> edit(Map<String, dynamic> b) async {
+    final res = await showModalBottomSheet<Map<String, dynamic>>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: ivory,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      builder: (_) => BannerEditSheet(banner: b),
+    );
+    if (res == null) return;
+    try {
+      await db.from('banners').update(res).eq('id', b['id']);
+      say('تم الحفظ ✓');
+    } catch (e) {
+      say('تعذر الحفظ: $e');
+    }
+    load();
+  }
+
   Future<void> linkPost(Map<String, dynamic> b) async {
     await loadPosts();
     if (!mounted) return;
@@ -392,8 +375,8 @@ class _BannersTabState extends State<BannersTab> {
           onPressed: busy ? null : addMany,
           icon: busy
               ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
-              : const Icon(Icons.add_photo_alternate, color: Colors.white),
-          label: Text(busy ? '$done / $total' : 'أضف بانرات', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+              : const Icon(Icons.add, color: Colors.white),
+          label: Text(busy ? '$done / $total' : 'بانر جديد', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
         ),
         body: rows.isEmpty && !busy
             ? const Center(
@@ -404,7 +387,7 @@ class _BannersTabState extends State<BannersTab> {
                     SizedBox(height: 12),
                     Text('مفيش بانرات لسه', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: ink)),
                     SizedBox(height: 8),
-                    Text('اضغط الزر اللي تحت على اليمين «أضف بانرات»، واختار كذا صورة مرة واحدة. هتظهر في الرئيسية على طول.',
+                    Text('اضغط زر «بانر جديد» واختار كذا صورة مرة واحدة. هتظهر في الرئيسية على طول.',
                         textAlign: TextAlign.center, style: TextStyle(color: Colors.black54, height: 1.6)),
                   ]),
                 ),
@@ -429,61 +412,153 @@ class _BannersTabState extends State<BannersTab> {
                   ]),
                 ),
                 for (var i = 0; i < rows.length; i++) _card(rows[i], i),
-                const SizedBox(height: 80),
+                const SizedBox(height: 90),
               ]),
       );
 
   Widget _card(Map<String, dynamic> b, int i) {
     final on = b['active'] == true;
+    final title = (b['title'] ?? '').toString().trim();
+    final sub = (b['subtitle'] ?? '').toString().trim();
     return Card(
       margin: const EdgeInsets.fromLTRB(12, 10, 12, 0),
-      child: Column(children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(10, 10, 10, 8),
-          child: Row(children: [
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(10, 10, 6, 4),
+        child: Column(children: [
+          Row(children: [
             ClipRRect(
-              borderRadius: BorderRadius.circular(10),
+              borderRadius: BorderRadius.circular(8),
               child: SizedBox(
-                width: 104,
-                height: 64,
+                width: 64,
+                height: 44,
                 child: Image.network(b['image_url'], fit: BoxFit.cover,
-                    errorBuilder: (_, __, ___) => Container(color: ivory2, alignment: Alignment.center, child: const Icon(Icons.broken_image, color: gold))),
+                    errorBuilder: (_, __, ___) => Container(color: ivory2, alignment: Alignment.center, child: const Icon(Icons.broken_image, size: 18, color: gold))),
               ),
             ),
             const SizedBox(width: 10),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Row(children: [
-                  Text('بانر ${i + 1}', style: const TextStyle(fontWeight: FontWeight.bold, color: ink)),
-                  const SizedBox(width: 6),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-                    decoration: BoxDecoration(color: on ? const Color(0xFFE8F5E9) : const Color(0xFFFDECEA), borderRadius: BorderRadius.circular(7)),
-                    child: Text(on ? 'ظاهر' : 'موقوف', style: TextStyle(fontSize: 9.5, color: on ? const Color(0xFF2E7D32) : const Color(0xFFC62828))),
-                  ),
-                ]),
-                const SizedBox(height: 3),
-                Text(linkLabel(b), maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11, color: Colors.black54)),
+                Text(title.isEmpty ? 'بانر ${i + 1}' : title,
+                    maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: ink)),
+                if (sub.isNotEmpty)
+                  Text(sub, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11, color: Colors.black54)),
+                const SizedBox(height: 2),
+                Text(on ? 'ظاهر' : 'مخفي',
+                    style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold, color: on ? const Color(0xFF2E7D32) : const Color(0xFFC62828))),
               ]),
             ),
+            IconButton(tooltip: 'حذف', icon: const Icon(Icons.delete_outline, size: 20, color: Colors.red), onPressed: busy ? null : () => remove(b)),
           ]),
-        ),
-        const Divider(height: 1),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(6, 2, 6, 2),
-          child: Row(children: [
-            Switch(value: on, activeColor: gold, onChanged: busy ? null : (v) => toggle(b, v)),
-            const Text('ظاهر', style: TextStyle(fontSize: 12)),
+          const Divider(height: 10),
+          Row(children: [
+            IconButton(tooltip: 'تعديل', icon: const Icon(Icons.edit_outlined, size: 19, color: gold), onPressed: busy ? null : () => edit(b)),
+            IconButton(tooltip: 'اربط بمنشور', icon: const Icon(Icons.link, size: 19, color: gold), onPressed: busy ? null : () => linkPost(b)),
+            IconButton(tooltip: 'لأعلى', icon: Icon(Icons.arrow_upward, size: 19, color: i == 0 ? Colors.black26 : ink), onPressed: (busy || i == 0) ? null : () => move(i, -1)),
+            IconButton(tooltip: 'لأسفل', icon: Icon(Icons.arrow_downward, size: 19, color: i == rows.length - 1 ? Colors.black26 : ink), onPressed: (busy || i == rows.length - 1) ? null : () => move(i, 1)),
             const Spacer(),
-            IconButton(tooltip: 'اربط بمنشور', icon: const Icon(Icons.link, size: 20, color: gold), onPressed: busy ? null : () => linkPost(b)),
-            IconButton(tooltip: 'لأعلى', icon: Icon(Icons.arrow_upward, size: 20, color: i == 0 ? Colors.black26 : ink), onPressed: (busy || i == 0) ? null : () => move(i, -1)),
-            IconButton(tooltip: 'لأسفل', icon: Icon(Icons.arrow_downward, size: 20, color: i == rows.length - 1 ? Colors.black26 : ink), onPressed: (busy || i == rows.length - 1) ? null : () => move(i, 1)),
-            IconButton(tooltip: 'حذف', icon: const Icon(Icons.delete, size: 20, color: Colors.red), onPressed: busy ? null : () => remove(b)),
+            Switch(value: on, activeColor: gold, onChanged: busy ? null : (v) => toggle(b, v)),
           ]),
-        ),
-      ]),
+        ]),
+      ),
     );
   }
+}
+
+/// Bottom sheet: title, subtitle and the "ظاهر للناس" switch.
+class BannerEditSheet extends StatefulWidget {
+  final Map<String, dynamic> banner;
+  const BannerEditSheet({super.key, required this.banner});
+  @override
+  State<BannerEditSheet> createState() => _BannerEditSheetState();
+}
+
+class _BannerEditSheetState extends State<BannerEditSheet> {
+  late final TextEditingController t = TextEditingController(text: (widget.banner['title'] ?? '').toString());
+  late final TextEditingController s = TextEditingController(text: (widget.banner['subtitle'] ?? '').toString());
+  late bool on = widget.banner['active'] == true;
+
+  @override
+  void dispose() {
+    t.dispose();
+    s.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: Padding(
+          padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
+          child: SafeArea(
+            child: SingleChildScrollView(
+              child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Center(
+                  child: Container(
+                      width: 40,
+                      height: 4,
+                      margin: const EdgeInsets.only(top: 10, bottom: 10),
+                      decoration: BoxDecoration(color: Colors.black26, borderRadius: BorderRadius.circular(2))),
+                ),
+                const Padding(
+                  padding: EdgeInsets.fromLTRB(18, 0, 18, 8),
+                  child: Text('تعديل البانر', style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold, color: ink)),
+                ),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 18),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(12),
+                    child: SizedBox(
+                      height: 110,
+                      width: double.infinity,
+                      child: Image.network(widget.banner['image_url'], fit: BoxFit.cover,
+                          errorBuilder: (_, __, ___) => Container(color: ivory2, alignment: Alignment.center, child: const Icon(Icons.broken_image, color: gold))),
+                    ),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(18, 14, 18, 0),
+                  child: TextField(
+                    controller: t,
+                    textDirection: TextDirection.rtl,
+                    decoration: const InputDecoration(labelText: 'العنوان (اختياري)', hintText: 'مثال: عرض آخر الأسبوع', border: OutlineInputBorder()),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(18, 12, 18, 0),
+                  child: TextField(
+                    controller: s,
+                    textDirection: TextDirection.rtl,
+                    decoration: const InputDecoration(labelText: 'سطر تحت العنوان (اختياري)', hintText: 'مثال: خصم 20% لحد الجمعة', border: OutlineInputBorder()),
+                  ),
+                ),
+                SwitchListTile(
+                  title: const Text('ظاهر للناس', style: TextStyle(fontSize: 14)),
+                  subtitle: const Text('لما تقفله، البانر يتشال من الرئيسية', style: TextStyle(fontSize: 11.5)),
+                  value: on,
+                  activeColor: gold,
+                  onChanged: (v) => setState(() => on = v),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(18, 4, 18, 18),
+                  child: SizedBox(
+                    width: double.infinity,
+                    height: 48,
+                    child: ElevatedButton(
+                      style: ElevatedButton.styleFrom(backgroundColor: gold, foregroundColor: Colors.white),
+                      onPressed: () {
+                        final tt = t.text.trim();
+                        final ss = s.text.trim();
+                        Navigator.pop(context, {'title': tt.isEmpty ? null : tt, 'subtitle': ss.isEmpty ? null : ss, 'active': on});
+                      },
+                      child: const Text('حفظ', style: TextStyle(fontWeight: FontWeight.bold)),
+                    ),
+                  ),
+                ),
+              ]),
+            ),
+          ),
+        ),
+      );
 }
 
 class BannerPickSheet extends StatelessWidget {

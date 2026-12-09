@@ -216,7 +216,7 @@ class BannerCarousel extends StatefulWidget {
 }
 
 class _BannerCarouselState extends State<BannerCarousel> {
-  final PageController _pc = PageController();
+  final PageController _pc = PageController(viewportFraction: 0.92);
   Timer? _auto;
   Timer? _resume;
   int _i = 0;
@@ -266,46 +266,58 @@ class _BannerCarouselState extends State<BannerCarousel> {
   Widget build(BuildContext context) {
     final list = widget.banners;
     return SizedBox(
-      height: 164,
-      child: Column(children: [
-        Expanded(
-          child: NotificationListener<ScrollNotification>(
-            onNotification: (n) {
-              if (n is ScrollStartNotification && n.dragDetails != null) _pauseForUser();
-              return false;
-            },
-            child: PageView(
-              controller: _pc,
-              onPageChanged: (i) => setState(() => _i = i),
-              children: [
-                for (final b in list)
-                  GestureDetector(
-                    onTap: () {
-                      if (b['post_id'] != null) {
-                        Navigator.push(context, MaterialPageRoute(builder: (_) => PostPage(postId: b['post_id'])));
-                      }
-                    },
-                    child: Container(
-                      margin: const EdgeInsets.symmetric(horizontal: 12),
-                      decoration: card3d().copyWith(image: DecorationImage(image: NetworkImage(b['image_url']), fit: BoxFit.cover)),
-                    ),
+      height: 130,
+      child: NotificationListener<ScrollNotification>(
+        onNotification: (n) {
+          if (n is ScrollStartNotification && n.dragDetails != null) _pauseForUser();
+          return false;
+        },
+        child: PageView(
+          controller: _pc,
+          onPageChanged: (i) => setState(() => _i = i),
+          children: [
+            for (final b in list)
+              GestureDetector(
+                onTap: () {
+                  if (b['post_id'] != null) {
+                    Navigator.push(context, MaterialPageRoute(builder: (_) => PostPage(postId: b['post_id'])));
+                  }
+                },
+                child: Container(
+                  margin: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: gold, width: 1.2),
+                    image: DecorationImage(image: NetworkImage(b['image_url']), fit: BoxFit.cover),
                   ),
-              ],
-            ),
-          ),
+                  child: Container(
+                    padding: const EdgeInsets.fromLTRB(12, 10, 12, 8),
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(13),
+                      gradient: LinearGradient(
+                        begin: Alignment.topRight,
+                        end: Alignment.bottomLeft,
+                        colors: [Colors.black.withOpacity(.45), Colors.transparent, Colors.black.withOpacity(.25)],
+                      ),
+                    ),
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      if ((b['title'] ?? '').toString().trim().isNotEmpty)
+                        Text((b['title'] ?? '').toString().trim(),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(color: goldLight, fontWeight: FontWeight.bold, fontSize: 15)),
+                      if ((b['subtitle'] ?? '').toString().trim().isNotEmpty)
+                        Text((b['subtitle'] ?? '').toString().trim(),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(color: Colors.white, fontSize: 11.5)),
+                    ]),
+                  ),
+                ),
+              ),
+          ],
         ),
-        const SizedBox(height: 6),
-        Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-          for (var i = 0; i < list.length; i++)
-            Container(
-              width: i == _i ? 16 : 6,
-              height: 6,
-              margin: const EdgeInsets.symmetric(horizontal: 2),
-              decoration: BoxDecoration(color: i == _i ? gold : goldLight, borderRadius: BorderRadius.circular(3)),
-            ),
-        ]),
-        const SizedBox(height: 4),
-      ]),
+      ),
     );
   }
 }
