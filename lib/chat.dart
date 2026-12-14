@@ -1,12 +1,11 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
-import 'dart:io';
 import 'package:image_picker/image_picker.dart';
 import 'package:record/record.dart';
-import 'package:path_provider/path_provider.dart';
 import 'package:audioplayers/audioplayers.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'core.dart';
+import 'webio.dart';
 import 'profile.dart';
 
 class ConversationsPage extends StatefulWidget {
@@ -202,8 +201,8 @@ class _ComposerState extends State<Composer> {
           if (mounted) toast(context, 'اسمح للتطبيق باستخدام الميكروفون');
           return;
         }
-        final dir = await getTemporaryDirectory();
-        await rec.start(const RecordConfig(encoder: AudioEncoder.aacLc), path: '${dir.path}/v${DateTime.now().millisecondsSinceEpoch}.m4a');
+        final tmp = await tempFile('v${DateTime.now().millisecondsSinceEpoch}.m4a');
+        await rec.start(const RecordConfig(encoder: AudioEncoder.aacLc), path: tmp ?? '');
         started = DateTime.now();
         setState(() => recording = true);
       } else {
@@ -212,7 +211,8 @@ class _ComposerState extends State<Composer> {
         if (path == null) return;
         final secs = DateTime.now().difference(started!).inSeconds;
         if (secs < 1) return;
-        final bytes = await File(path).readAsBytes();
+        final bytes = await bytesFromPath(path);
+        if (bytes == null) return;
         final up = '$me/voice/${DateTime.now().microsecondsSinceEpoch}.m4a';
         await db.storage.from('media').uploadBinary(up, bytes, fileOptions: const FileOptions(contentType: 'audio/mp4'));
         widget.onAudio(publicUrl(up), secs);

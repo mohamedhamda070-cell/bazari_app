@@ -1,8 +1,8 @@
-import 'dart:io';
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:image_picker/image_picker.dart';
+import 'webio.dart';
 
 const kUrl = 'https://xusgsvqawxabvmqinlvo.supabase.co';
 const kKey = 'sb_publishable_H6IGFl4elqSCYAixzEUn_Q_cDfPbORV';
@@ -75,20 +75,9 @@ Future<Uint8List?> tryBytes(XFile f) async {
     final b = await f.readAsBytes();
     if (b.isNotEmpty) return b;
   } catch (_) {}
-  try {
-    final b = await File(f.path).readAsBytes();
-    if (b.isNotEmpty) return b;
-  } catch (_) {}
-  try {
-    final tmp = '${Directory.systemTemp.path}/bz_${DateTime.now().microsecondsSinceEpoch}';
-    await f.saveTo(tmp);
-    final b = await File(tmp).readAsBytes();
-    try {
-      await File(tmp).delete();
-    } catch (_) {}
-    if (b.isNotEmpty) return b;
-  } catch (_) {}
-  return null;
+  // Some phones hand back a path whose direct read fails; on the web the picked
+  // file always comes back as bytes, so this fallback only runs on mobile.
+  return bytesFromPath(f.path);
 }
 
 Future<String> uploadBytes(Uint8List bytes, String name, String folder) async {
